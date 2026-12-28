@@ -1,0 +1,153 @@
+{
+  "id": "energia-ml",
+  "archived": false,
+  "caseStudy": true,
+  "plate": "./assets/plates/energia-ml.svg",
+  "year": "2026/2",
+  "title": "Energia & Clima — Modelagem Preditiva (ML) + Estudo de Caso",
+  "area": "Machine Learning",
+  "stack": "Python, scikit-learn, HistGradientBoosting, Séries Temporais, AWS Athena",
+  "status": "Concluído",
+  "equipe": "Projeto acadêmico desenvolvido em equipe na PUC Minas (Eixo 5, 2026/2); este estudo reúne artefatos coletivos.",
+  "resumo": "Continuação do Data Lake do Eixo 4: previsão diária de carga elétrica nos quatro subsistemas do SIN com dados públicos do ONS, INMET e IBGE (2016 a 2024) e comparação entre Regressão Linear, Random Forest e Gradient Boosting.",
+  "artigo": [
+    {
+      "id": "sec-abertura",
+      "titulo": "1) Por que prever a carga elétrica diária com dados de clima?",
+      "paragrafos": [
+        "No quinto eixo de Tecnologia em Banco de Dados na PUC Minas (2026/2), nossa equipe deu continuidade ao Data Lake Energia & Clima construído no semestre anterior na AWS (db_energia_clima_puc, com 2,56 milhões de registros públicos de ONS, INMET e IBGE entre 2016 e 2024). A pergunta central foi prática: quanto o histórico recente, o calendário e a temperatura ajudam a prever a carga elétrica diária nos quatro subsistemas do Brasil?",
+        "Como recorte de escopo, concentramos os modelos na previsão diária de demanda elétrica (val_cargaenergiamwmed, em MWmed) voltada à programação de curto prazo (D+1). A hipótese de geração hidrelétrica (H2, ligada a vazão e reservatórios) ficou fora desta frente experimental, e partimos de um baseline mensal (modelo2.py, só tendência e mês) antes de migrar para a escala diária com clima."
+      ],
+      "figuras": [
+        {
+          "src": "./assets/energia-ml-mapa-brasil.png",
+          "alt": "Mapa do Brasil por subsistema elétrico em 2024: painel (a) mostra sensibilidade térmica entre 14 °C e 32 °C (+14,8% no SE/CO, +9,6% no S, +2,4% no NE e +1,8% no N) e carga média; painel (b) compara o MAPE do Gradient Boosting frente à Regressão Linear em cada subsistema.",
+          "caption": "Panorama nacional em 2024 nos quatro subsistemas do SIN: sensibilidade térmica e queda do erro percentual (MAPE) com o Gradient Boosting frente à Regressão Linear."
+        }
+      ]
+    },
+    {
+      "id": "sec-preparacao",
+      "titulo": "2) Preparando a base diária no Athena sem vazamento temporal",
+      "paragrafos": [
+        "A primeira abordagem da equipe (modelo2.py) agregava a carga por mês usando apenas tendência temporal e dummies de mês. Na validação de 2023 a 2024, médias mensais apagaram ondas de calor e feriados e subestimaram a demanda recente (MAPE entre 7,09% no Sul e 16,09% no Norte). Passamos então para a granularidade diária em preparacao.py, cruzando os 13.152 registros de gold_fato_carga com 1,70 milhão de leituras do INMET no Amazon Athena.",
+        "Na própria query SQL, filtramos 1.005 leituras fora da faixa plausível de sensores e mantivemos LEFT JOIN para preservar 1.084 ocorrências subsistema-dia sem estação meteorológica, sem quebrar a sequência do calendário. Em Python, adicionamos feriados nacionais e pontos facultativos (como Carnaval) e defasagens estritamente causais por subsistema, sempre olhando apenas para o passado."
+      ],
+      "bullets": [
+        "Treino inicial de 2016 a 2022 (10.200 registros) e validação em 2023 (1.460 registros) para selecionar hiperparâmetros sem tocar em 2024.",
+        "Retreinamento em 2016 a 2023 (11.660 registros com lags) para incorporar o comportamento mais recente antes da avaliação final.",
+        "Teste holdout cronológico em todo o ano bissexto de 2024 (1.464 dias nos quatro subsistemas), sem embaralhamento."
+      ],
+      "lado": {
+        "codigo": {
+          "titulo": "comparacao_modelos/preparacao.py (trecho)",
+          "html": "<span class=\"tok-kw\">def</span> <span class=\"tok-fn\">criar_defasagens</span>(df):\n    df = df.<span class=\"tok-fn\">sort_values</span>([<span class=\"tok-str\">\"id_subsistema\"</span>, <span class=\"tok-str\">\"event_date\"</span>]).<span class=\"tok-fn\">copy</span>()\n    g_carga = df.<span class=\"tok-fn\">groupby</span>(<span class=\"tok-str\">\"id_subsistema\"</span>)[<span class=\"tok-str\">\"val_cargaenergiamwmed\"</span>]\n    g_temp = df.<span class=\"tok-fn\">groupby</span>(<span class=\"tok-str\">\"id_subsistema\"</span>)[<span class=\"tok-str\">\"temp_media\"</span>]\n\n    df[<span class=\"tok-str\">\"carga_lag_1\"</span>] = g_carga.<span class=\"tok-fn\">shift</span>(<span class=\"tok-num\">1</span>)\n    df[<span class=\"tok-str\">\"carga_lag_7\"</span>] = g_carga.<span class=\"tok-fn\">shift</span>(<span class=\"tok-num\">7</span>)\n    df[<span class=\"tok-str\">\"carga_media_7d\"</span>] = g_carga.<span class=\"tok-fn\">transform</span>(\n        <span class=\"tok-kw\">lambda</span> s: s.<span class=\"tok-fn\">shift</span>(<span class=\"tok-num\">1</span>).<span class=\"tok-fn\">rolling</span>(<span class=\"tok-num\">7</span>, min_periods=<span class=\"tok-num\">7</span>).<span class=\"tok-fn\">mean</span>()\n    )\n    df[<span class=\"tok-str\">\"temp_media_lag_1\"</span>] = g_temp.<span class=\"tok-fn\">shift</span>(<span class=\"tok-num\">1</span>)\n    df[<span class=\"tok-str\">\"temp_media_3d\"</span>] = g_temp.<span class=\"tok-fn\">transform</span>(\n        <span class=\"tok-kw\">lambda</span> s: s.<span class=\"tok-fn\">rolling</span>(<span class=\"tok-num\">3</span>, min_periods=<span class=\"tok-num\">1</span>).<span class=\"tok-fn\">mean</span>()\n    )\n    <span class=\"tok-kw\">return</span> df.<span class=\"tok-fn\">dropna</span>(\n        subset=[<span class=\"tok-str\">\"carga_lag_1\"</span>, <span class=\"tok-str\">\"carga_lag_7\"</span>, <span class=\"tok-str\">\"carga_media_7d\"</span>]\n    ).<span class=\"tok-fn\">reset_index</span>(drop=<span class=\"tok-kw\">True</span>)\n\n<span class=\"tok-cmt\"># Divisão estritamente cronológica (modo=\"2024\")</span>\nanos = df[<span class=\"tok-str\">\"event_date\"</span>].dt.year\ntreino = df[anos &lt;= <span class=\"tok-num\">2022</span>].<span class=\"tok-fn\">copy</span>()\nvalidacao = df[anos == <span class=\"tok-num\">2023</span>].<span class=\"tok-fn\">copy</span>()\nteste = df[anos == <span class=\"tok-num\">2024</span>].<span class=\"tok-fn\">copy</span>()",
+          "caption": "Defasagens causais por subsistema e corte cronológico em preparacao.py: nenhum dado futuro entra nos lags ou na busca de hiperparâmetros."
+        }
+      }
+    },
+    {
+      "id": "sec-modelos",
+      "titulo": "3) Comparando Regressão Linear, Random Forest e Gradient Boosting",
+      "paragrafos": [
+        "Como o Sudeste/Centro-Oeste consome cerca de 44,5 mil MWmed e o Norte cerca de 7,8 mil MWmed, encapsulamos o alvo em escala logarítmica com TransformedTargetRegressor (np.log e np.exp) nos modelos em árvore e na regressão com defasagens. Isso equilibra o erro relativo entre subsistemas de portes muito distintos.",
+        "Sobre o mesmo teste de 2024, avaliamos cinco abordagens: Regressão Linear diária sem histórico (8,19%), regra semanal carga_lag_7 (4,48%), Random Forest com 400 árvores paralelas (3,09%), Regressão Linear log-log com defasagens (2,77%) e HistGradientBoostingRegressor (2,20%, MAE de 424,74 MWmed, RMSE de 691,18 MWmed e R² de 0,9978).",
+        "O Gradient Boosting venceu nos quatro subsistemas (1,86% no NE, 1,96% no N, 1,98% no SE e 2,99% no S). Além de generalizar melhor (1,57% no treino contra 2,20% no teste, enquanto o Random Forest saltou de 1,17% para 3,09%), tratou nativamente os valores ausentes do INMET sem depender de imputação pela mediana."
+      ],
+      "lado": {
+        "codigo": {
+          "titulo": "comparacao_modelos/02_gradient_boosting.py (trecho)",
+          "html": "<span class=\"tok-kw\">def</span> <span class=\"tok-fn\">com_log</span>(modelo):\n    <span class=\"tok-kw\">return</span> <span class=\"tok-fn\">TransformedTargetRegressor</span>(\n        regressor=modelo, func=np.log, inverse_func=np.exp\n    )\n\n<span class=\"tok-kw\">def</span> <span class=\"tok-fn\">gradient_boosting</span>(colunas: <span class=\"tok-fn\">list</span>[<span class=\"tok-fn\">str</span>], **params) -&gt; Pipeline:\n    cats = [c <span class=\"tok-kw\">for</span> c <span class=\"tok-kw\">in</span> colunas <span class=\"tok-kw\">if</span> c <span class=\"tok-kw\">in</span> CATEGORICAS]\n    nums = [c <span class=\"tok-kw\">for</span> c <span class=\"tok-kw\">in</span> colunas <span class=\"tok-kw\">if</span> c <span class=\"tok-kw\">not in</span> CATEGORICAS]\n    prep = <span class=\"tok-fn\">ColumnTransformer</span>(\n        [\n            (<span class=\"tok-str\">\"cat\"</span>, <span class=\"tok-fn\">OrdinalEncoder</span>(\n                handle_unknown=<span class=\"tok-str\">\"use_encoded_value\"</span>,\n                unknown_value=<span class=\"tok-num\">-1</span>,\n            ), cats),\n            (<span class=\"tok-str\">\"num\"</span>, <span class=\"tok-str\">\"passthrough\"</span>, nums),\n        ],\n        verbose_feature_names_out=<span class=\"tok-kw\">False</span>,\n    )\n    hgb = <span class=\"tok-fn\">HistGradientBoostingRegressor</span>(\n        categorical_features=<span class=\"tok-fn\">list</span>(<span class=\"tok-fn\">range</span>(<span class=\"tok-fn\">len</span>(cats))) <span class=\"tok-kw\">if</span> cats <span class=\"tok-kw\">else</span> <span class=\"tok-kw\">None</span>,\n        random_state=SEED,\n        **params,\n    )\n    <span class=\"tok-kw\">return</span> <span class=\"tok-fn\">Pipeline</span>([(<span class=\"tok-str\">\"prep\"</span>, prep), (<span class=\"tok-str\">\"reg\"</span>, <span class=\"tok-fn\">com_log</span>(hgb))])",
+          "caption": "Pipeline vencedor em 02_gradient_boosting.py, selecionado em 2023 com learning_rate=0.03, max_iter=400, max_leaf_nodes=15 e min_samples_leaf=10."
+        }
+      },
+      "posFiguras": [
+        {
+          "src": "./assets/energia-ml-comparacao-3d.png",
+          "alt": "Comparação em 3D das superfícies aprendidas nos dias úteis de 2024 no Sudeste/Centro-Oeste: (a) plano rígido da Regressão Linear, (b) degraus do Random Forest e (c) superfície adaptativa do Gradient Boosting, com hastes verticais vermelhas indicando os resíduos.",
+          "caption": "Ajuste em 3D sobre dias úteis de 2024 no Sudeste/Centro-Oeste: plano rígido da Regressão Linear, patamares do Random Forest e superfície contínua do Gradient Boosting (com destaque para o outlier pós-feriado de 08/01/2024 à direita)."
+        },
+        {
+          "src": "./assets/energia-ml-zoom-carnaval-verao.png",
+          "alt": "Zoom diário de fevereiro e março de 2024 comparando carga real do ONS com Regressão Linear, Random Forest e Gradient Boosting: no painel principal (SE) destacam-se a queda do Carnaval (10 a 14/02) e a onda de calor de março; abaixo, os quatro subsistemas.",
+          "caption": "Recorte crítico de fevereiro e março de 2024: o Gradient Boosting acompanha a queda no Carnaval e as ondas de calor de março nos quatro subsistemas, enquanto a Regressão Linear sem histórico fica estagnada."
+        }
+      ]
+    },
+    {
+      "id": "sec-variaveis",
+      "titulo": "4) O que explica a previsão: histórico, calendário e o calor acima de 24 °C",
+      "paragrafos": [
+        "Para validar as hipóteses da Etapa 1 (H1, H3, H4 e H5), combinamos importância por permutação e estudo de ablação no teste de 2024. O histórico recente ancora o nível da curva, mas calendário e clima são decisivos quando o padrão sai da rotina."
+      ],
+      "bullets": [
+        "Inércia recente (H3): embaralhar carga_lag_1 aumenta o MAPE em 19,03 pontos percentuais e carga_lag_7 em 5,33 p.p.; sem defasagens, o Gradient Boosting ainda mantém 3,79% (contra 5,41% no Random Forest e 8,19% na Regressão Linear, confirmando H4).",
+        "Calendário e feriados (H3): dia_semana (+3,24 p.p.) e feriado (+0,33 p.p.) separam dias úteis, fins de semana e eventos como o Carnaval; remover esse bloco eleva o MAE em 84,5% (para 783,73 MWmed).",
+        "Variáveis climáticas do INMET (H1): temp_max (+0,51 p.p.) e temp_media (+0,29 p.p.) corrigem extremos térmicos; retirar o clima faz o MAE subir 34,4% (para 570,90 MWmed) e o RMSE crescer 37,8% (para 952,18 MWmed)."
+      ],
+      "figuras": [
+        {
+          "src": "./assets/energia-ml-ablacao-receita.png",
+          "alt": "Três painéis da análise de variáveis em 2024: (a) estudo de ablação em MAE (completo 425 MWmed, sem clima 571, sem calendário 784, sem lags 632), (b) importância por permutação comparando Gradient Boosting e Random Forest, e (c) decomposição aditiva real em 12/03/2024 no SE (41,36 + 3,76 + 4,09 = 49,21 mil MWmed previstos contra 49,39 reais).",
+          "caption": "Estudo de ablação (H1/H3/H4), importância por permutação comparando Gradient Boosting e Random Forest (H5) e decomposição aditiva da previsão em 12/03/2024 no Sudeste."
+        }
+      ],
+      "posParagrafos": [
+        "Ao variar apenas a temperatura média nos dias úteis de 2024 e manter o restante constante, o modelo revela o comportamento não linear da refrigeração: até cerca de 22 °C a carga varia pouco, mas acima de 24 °C acelera fortemente (+14,8% no Sudeste/Centro-Oeste e +9,6% no Sul entre 14 °C e 32 °C, contra +2,4% no Nordeste e +1,8% no Norte). Na onda de calor de 12/03/2024 (31,3 °C no SE), o componente térmico somou +4,09 mil MWmed e levou a previsão a 49,21 mil MWmed frente aos 49,39 mil MWmed reais (diferença de 0,36%)."
+      ],
+      "posFiguras": [
+        {
+          "src": "./assets/energia-ml-efeito-ar-condicionado.png",
+          "alt": "Quatro painéis isolando o efeito da temperatura no Sudeste em 2024: (a) amostra completa misturada, (b) estratificação entre dias úteis e fins de semana/feriados, (c) ajuste linear vs. não linear acima de 24 °C nos dias úteis e (d) curvas de resposta parcial nos quatro subsistemas (+14,8% SE, +9,6% S, +2,4% NE, +1,8% N).",
+          "caption": "Isolando o efeito do calor: separar rotina semanal de dias úteis revela o disparo não linear acima de 24 °C e a diferença entre os quatro subsistemas."
+        }
+      ]
+    },
+    {
+      "id": "sec-proximos-passos",
+      "titulo": "5) Próximos passos",
+      "paragrafos": [
+        "A entrega original de 2026/2 está preservada aqui como foi publicada no repositório da equipe e apresentada na reunião geral da disciplina (os 14 slides interativos seguem recolhidos logo abaixo). A partir do diagnóstico de resíduos da Etapa 5 e do plano de otimização da Etapa 6 (Otimizacao.md), a equipe mapeou quatro frentes de evolução:"
+      ],
+      "bullets": [
+        "Sinalizar dias úteis cuja referência de sete dias atrás foi feriado (feriado_lag_7 e carga_lag_14_util), caso observado em 08/01/2024 frente ao feriado de 01/01/2024, além de emendas de feriados.",
+        "Incluir variáveis termodinâmicas como graus-dia de resfriamento acima de 24 °C (CDD_24) e de aquecimento abaixo de 18 °C (HDD_18) para refinar o ajuste no Sul e em ondas de calor consecutivas.",
+        "Avaliar arquitetura híbrida (tendência linear para novos tetos estruturais somada a Gradient Boosting nos resíduos) com retreinamento em janela deslizante (walk-forward), acompanhando saltos como o do Norte em 2024.",
+        "Materializar uma tabela diária limpa na camada Gold (gold_carga_clima_subsistema_diario), adicionar Feature Store temporal e monitorar drift por subsistema antes de estender os modelos para geração solar, eólica e hidrelétrica (H2)."
+      ]
+    }
+  ],
+  "apresentacao": {
+    "url": "https://energiaclimapuc2026.z15.web.core.windows.net/",
+    "titulo": "Apresentação interativa do projeto (14 slides)"
+  },
+  "github": "https://github.com/camarajordan/energia-clima-ml-previsao",
+  "githubLabel": "Repositório do projeto →",
+  "demo": "https://energiaclimapuc2026.z15.web.core.windows.net/",
+  "downloads": [
+    {
+      "href": "https://github.com/camarajordan/energia-clima-ml-previsao/releases/download/v1.0.0/websnappr20260824-819869-w9sbmg.png",
+      "label": "Etapa 1 — t1_17817691_websnappr20260824-819869-w9sbmg.png",
+      "fileName": "websnappr20260824-819869-w9sbmg.png",
+      "kind": "Entrega da etapa",
+      "size": 524178,
+      "external": true
+    },
+    {
+      "href": "https://github.com/camarajordan/projeto-puc-energia-clima-2026/archive/refs/heads/main.zip",
+      "label": "Código-fonte do Data Lake — ZIP do GitHub",
+      "fileName": "projeto-puc-energia-clima-2026-main.zip",
+      "kind": "ZIP do GitHub",
+      "size": null,
+      "external": true
+    },
+    {
+      "href": "https://github.com/Tecnologia-em-Banco-de-Dados-PUC-Minas/eixo5_equipe2_20262/archive/refs/heads/main.zip",
+      "label": "Código e artefatos da equipe — ZIP do GitHub",
+      "fileName": "eixo5_equipe2_20262-main.zip",
+      "kind": "ZIP do GitHub",
+      "size": null,
+      "external": true
+    }
+  ]
+}
