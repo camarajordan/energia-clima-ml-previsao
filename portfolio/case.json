@@ -126,28 +126,30 @@
   "demo": "https://energiaclimapuc2026.z15.web.core.windows.net/",
   "downloads": [
     {
-      "href": "https://github.com/camarajordan/energia-clima-ml-previsao/releases/download/v1.0.0/websnappr20260824-819869-w9sbmg.png",
+      "href": "https://github.com/Tecnologia-em-Banco-de-Dados-PUC-Minas/eixo5_equipe2_20262/archive/refs/heads/main.zip",
+      "label": "Entrega final — Repositório completo e relatórios técnicos (ZIP)",
+      "fileName": "eixo5_equipe2_20262-main.zip",
+      "kind": "Entrega final — Pacote executivo e código",
+      "size": null,
+      "external": true
+    },
+    {
+      "href": null,
       "label": "Etapa 1 — t1_17817691_websnappr20260824-819869-w9sbmg.png",
       "fileName": "websnappr20260824-819869-w9sbmg.png",
       "kind": "Entrega da etapa",
       "size": 524178,
-      "external": true
+      "external": true,
+      "requestOnly": true
     },
     {
-      "href": "https://github.com/camarajordan/projeto-puc-energia-clima-2026/archive/refs/heads/main.zip",
+      "href": null,
       "label": "Código-fonte do Data Lake — ZIP do GitHub",
       "fileName": "projeto-puc-energia-clima-2026-main.zip",
       "kind": "ZIP do GitHub",
       "size": null,
-      "external": true
-    },
-    {
-      "href": "https://github.com/Tecnologia-em-Banco-de-Dados-PUC-Minas/eixo5_equipe2_20262/archive/refs/heads/main.zip",
-      "label": "Código e artefatos da equipe — ZIP do GitHub",
-      "fileName": "eixo5_equipe2_20262-main.zip",
-      "kind": "ZIP do GitHub",
-      "size": null,
-      "external": true
+      "external": true,
+      "requestOnly": true
     }
   ]
 }
